@@ -1,0 +1,126 @@
+{
+  "actualizado": "2026-12-04",
+  "equipo": [
+    {
+      "nombre": "Miguel Alejandro Gordillo Gordillo",
+      "rol": "Dirección, documentación, diseño de interfaz y mapa"
+    },
+    {
+      "nombre": "Mauricio Gómez Archundia",
+      "rol": "Programación y desarrollo en Unity"
+    },
+    {
+      "nombre": "Josué Daniel Sánchez Montoya",
+      "rol": "Modelado 3D y creación de assets"
+    },
+    {
+      "nombre": "Juan Pedro Coutiño Trujillo",
+      "rol": "Modelado de la combi y música"
+    },
+    {
+      "nombre": "Maximiliano Coronel Huerta",
+      "rol": "Ilustración y diseño de pantallas"
+    }
+  ],
+  "tareas": [
+    {
+      "id": "t1",
+      "nombre": "Diseño y desarrollo de la página web",
+      "descripcion": "",
+      "categoria": "diseño",
+      "responsable": "Miguel Alejandro Gordillo Gordillo",
+      "fecha": "2026-11-13",
+      "estado": "pendiente",
+      "prioridad": "media",
+      "porConfirmar": true
+    },
+    {
+      "id": "t2",
+      "nombre": "Diseño del mapa del videojuego",
+      "descripcion": "",
+      "categoria": "diseño",
+      "responsable": "Miguel Alejandro Gordillo Gordillo",
+      "fecha": "",
+      "estado": "pendiente",
+      "prioridad": "media",
+      "porConfirmar": true
+    },
+    {
+      "id": "t3",
+      "nombre": "Producción del videodocumental",
+      "descripcion": "",
+      "categoria": "producción",
+      "responsable": "Miguel Alejandro Gordillo Gordillo",
+      "fecha": "2026-12-05",
+      "estado": "pendiente",
+      "prioridad": "media",
+      "porConfirmar": true
+    },
+    {
+      "id": "t4",
+      "nombre": "Desarrollo de la programación del videojuego",
+      "descripcion": "",
+      "categoria": "programación",
+      "responsable": "Mauricio Gómez Archundia",
+      "fecha": "",
+      "estado": "pendiente",
+      "prioridad": "media",
+      "porConfirmar": true
+    },
+    {
+      "id": "t5",
+      "nombre": "Creación de locaciones emblemáticas de Tuxtla Gutiérrez para el mapa",
+      "descripcion": "",
+      "categoria": "modelado 3D",
+      "responsable": "Miguel Alejandro Gordillo Gordillo",
+      "fecha": "2026-12-17",
+      "estado": "pendiente",
+      "prioridad": "media",
+      "porConfirmar": true
+    },
+    {
+      "id": "t6",
+      "nombre": "Modelado de assets urbanos",
+      "descripcion": "",
+      "categoria": "modelado 3D",
+      "responsable": "Josué Daniel Sánchez Montoya",
+      "fecha": "",
+      "estado": "pendiente",
+      "prioridad": "media",
+      "porConfirmar": true
+    },
+    {
+      "id": "t7",
+      "nombre": "Diseño de la combi",
+      "descripcion": "",
+      "categoria": "modelado 3D",
+      "responsable": "Juan Pedro Coutiño Trujillo",
+      "fecha": "",
+      "estado": "pendiente",
+      "prioridad": "media",
+      "porConfirmar": true
+    },
+    {
+      "id": "t8",
+      "nombre": "Producción de música general del videojuego",
+      "descripcion": "",
+      "categoria": "audio",
+      "responsable": "Juan Pedro Coutiño Trujillo",
+      "fecha": "2026-11-27",
+      "estado": "pendiente",
+      "prioridad": "media",
+      "porConfirmar": true
+    },
+    {
+      "id": "t9",
+      "nombre": "Ilustración de pantallas de carga",
+      "descripcion": "",
+      "categoria": "ilustración",
+      "responsable": "Maximiliano Coronel Huerta",
+      "fecha": "2026-11-13",
+      "estado": "pendiente",
+      "prioridad": "media",
+      "porConfirmar": true
+    }
+  ]
+}

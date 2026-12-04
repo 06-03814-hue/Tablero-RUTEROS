@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tablero de producción RUTEROS</title>
+<meta name="theme-color" content="#0e1a22">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <div class="brand">
+      <small>Owl Project · RUTEROS: Sin Paradas</small>
+      <h1>Tablero de producción</h1>
+      <p class="updated" id="updated" aria-live="polite">Cargando datos…</p>
+    </div>
+    <div class="actions">
+      <button class="btn" id="btn-recargar" type="button">Recargar datos</button>
+      <button class="btn primary" id="btn-csv" type="button" disabled>Exportar CSV</button>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+<main>
+  <div id="avisos"></div>
+  <section aria-label="Estadísticas" class="stats" id="stats"></section>
+
+  <section class="panel" aria-labelledby="h-equipo">
+    <h2 id="h-equipo">Progreso por integrante</h2>
+    <div class="team" id="team"><p class="loading">Cargando…</p></div>
+  </section>
+
+  <section class="panel" aria-labelledby="h-filtros">
+    <h2 id="h-filtros">Filtros</h2>
+    <div class="filters">
+      <label>Integrante<select id="f-resp"></select></label>
+      <label>Categoría<select id="f-cat"></select></label>
+      <label>Prioridad<select id="f-pri"></select></label>
+      <label>Estado<select id="f-est"></select></label>
+      <button class="btn" id="f-clear" type="button">Quitar filtros</button>
+    </div>
+    <div class="filter-foot"><span id="f-info" aria-live="polite"></span><span class="ro">Vista de solo lectura</span></div>
+  </section>
+
+  <section aria-label="Tablero Kanban" class="board" id="board"></section>
+</main>
+</div>
+
+<dialog id="dlg-csv" aria-labelledby="dlg-csvt">
+  <div class="dlg-h"><h2 id="dlg-csvt">CSV de tareas</h2><button class="x" type="button" data-close aria-label="Cerrar">&times;</button></div>
+  <div class="dlg-b cfg">
+    <p>Si la descarga no empezó, copia el contenido y pégalo en un archivo con extensión .csv.</p>
+    <textarea id="csv-text" readonly rows="8" style="font:12px/1.4 ui-monospace,monospace"></textarea>
+    <div class="cfg-row" style="margin-top:10px"><button class="btn primary" id="csv-copy" type="button">Copiar CSV</button></div>
+  </div>
+</dialog>
+
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script src="script.js"></script>
+</body>
+</html>
