@@ -20,6 +20,9 @@
       <p class="updated" id="updated" aria-live="polite">Cargando datos…</p>
     </div>
     <div class="actions">
+      <span id="auth-user" class="auth-user" hidden></span>
+      <button class="btn" id="btn-login" type="button">Iniciar sesión</button>
+      <button class="btn" id="btn-logout" type="button" hidden>Cerrar sesión</button>
       <button class="btn" id="btn-recargar" type="button">Recargar datos</button>
       <button class="btn primary" id="btn-csv" type="button" disabled>Exportar CSV</button>
     </div>
@@ -28,6 +31,16 @@
 
 <div class="wrap">
 <main>
+  <section class="panel login-panel" id="login-panel">
+    <h2>Acceso al tablero</h2>
+    <p>Inicia sesión con la cuenta individual de Owl Project para consultar el tablero compartido.</p>
+    <form id="login-form" class="login-form">
+      <label>Correo electrónico<input id="login-email" type="email" autocomplete="username" required></label>
+      <label>Contraseña<input id="login-password" type="password" autocomplete="current-password" required></label>
+      <button class="btn primary" type="submit">Entrar</button>
+      <p id="login-error" class="err" role="alert"></p>
+    </form>
+  </section>
   <div id="avisos"></div>
   <section aria-label="Estadísticas" class="stats" id="stats"></section>
 
@@ -63,6 +76,8 @@
 
 <div class="toast" id="toast" role="status" hidden></div>
 
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="supabase-config.js"></script>
 <script src="script.js"></script>
 </body>
 </html>
