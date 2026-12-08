@@ -2,7 +2,12 @@
    Los datos se leen de tareas.json (ruta relativa, compatible con GitHub Pages). */
 (function(){
 'use strict';
-var DATA_URL='tareas.json';
+var supabaseClient=window.supabase.createClient(window.OWL_SUPABASE_URL,window.OWL_SUPABASE_ANON_KEY);
+var session=null,currentUser=null,currentMember=null,isAdmin=false;
+var STATUS_TO_UI={pending:'pendiente',in_progress:'en-proceso',blocked:'bloqueada',completed:'terminada'};
+var STATUS_TO_DB={'pendiente':'pending','en-proceso':'in_progress','bloqueada':'blocked','terminada':'completed'};
+var PRIORITY_TO_UI={low:'baja',medium:'media',high:'alta'};
+var PRIORITY_TO_DB={'baja':'low','media':'medium','alta':'high'};
 var ESTADOS=[['pendiente','Pendiente'],['en-proceso','En proceso'],['bloqueada','Bloqueada'],['terminada','Terminada']];
 var CATS=['programación','modelado 3D','ilustración','diseño','audio','documentación','producción'];
 var PRIS=['baja','media','alta'];
@@ -63,30 +68,41 @@ function validar(data){
   });
   return {equipo:eq,tareas:ts,actualizado:typeof data.actualizado==='string'?data.actualizado:'',problemas:problemas};
 }
-function cargar(){
+async function cargar(){
   var avisos=$('avisos');avisos.textContent='';
-  $('updated').textContent='Cargando datos…';
+  $('updated').textContent='Cargando datos compartidos…';
   $('btn-csv').disabled=true;
-  var url=DATA_URL+'?v='+Date.now(); /* evita ver una copia vieja en caché */
-  return fetch(url,{cache:'no-store'}).then(function(r){
-    if(!r.ok)throw new Error('El servidor respondió «'+r.status+(r.statusText?' '+r.statusText:'')+'» al pedir '+DATA_URL+'.');
-    meta.lastModified=r.headers.get('Last-Modified')||'';
-    return r.text();
-  }).then(function(txt){
-    var data;
-    try{data=JSON.parse(txt)}catch(e){throw new Error('tareas.json no es un JSON válido: '+e.message)}
-    var v=validar(data);
-    equipo=v.equipo;tasks=v.tareas;meta.actualizado=v.actualizado;loaded=true;
-    if(v.problemas.length)mostrarAviso(v.problemas);
-    iniciarFiltros();
-    $('btn-csv').disabled=false;
-    pintarActualizacion();render();
-  }).catch(function(e){
+  try{
+    if(!session){tasks=[];equipo=[];loaded=false;render();$('updated').textContent='Inicia sesión para consultar los datos.';return}
+    var memberRes=await supabaseClient.from('members').select('id,name,role,user_id').order('name');
+    if(memberRes.error)throw memberRes.error;
+    var roleRes=await supabaseClient.from('user_roles').select('role').eq('user_id',session.user.id).maybeSingle();
+    if(roleRes.error)throw roleRes.error;
+    isAdmin=roleRes.data&&roleRes.data.role==='admin';
+    currentUser=session.user;
+    currentMember=(memberRes.data||[]).find(function(m){return m.user_id===session.user.id})||null;
+    equipo=(memberRes.data||[]).map(function(m){return {id:m.id,nombre:m.name,rol:m.id=== (currentMember&&currentMember.id)?(isAdmin?'Administrador':'Colaborador'):'Integrante'}});
+    var taskRes=await supabaseClient.from('tasks').select('*').order('created_at',{ascending:true});
+    if(taskRes.error)throw taskRes.error;
+    var byId={};(memberRes.data||[]).forEach(function(m){byId[m.id]=m.name});
+    tasks=(taskRes.data||[]).map(function(t){return {
+      id:t.id,nombre:t.title,descripcion:t.description||'',categoria:t.category||'documentación',
+      responsable:byId[t.assignee_id]||'Sin asignar',responsableId:t.assignee_id,
+      fecha:t.due_date||'',estado:STATUS_TO_UI[t.status]||'pendiente',
+      prioridad:PRIORITY_TO_UI[t.priority]||'media',porConfirmar:false,progress:Number(t.progress)||0
+    }});
+    loaded=true;iniciarFiltros();$('btn-csv').disabled=false;
+    $('updated').textContent='Datos compartidos · '+tasks.length+' tareas · sesión: '+(currentMember?currentMember.name:session.user.email);
+    $('login-panel').hidden=true;$('btn-login').hidden=true;$('btn-logout').hidden=false;
+    $('auth-user').textContent=(currentMember?currentMember.name:session.user.email)+(isAdmin?' · Administrador':' · Colaborador');
+    $('auth-user').hidden=false;
+    render();
+  }catch(e){
     loaded=false;tasks=[];equipo=[];
     mostrarError(e);
-    $('updated').textContent='No se pudieron cargar los datos.';
+    $('updated').textContent='No se pudieron cargar los datos compartidos.';
     $('stats').textContent='';$('team').textContent='';$('board').textContent='';$('f-info').textContent='';
-  });
+  }
 }
 function pintarActualizacion(){
   var u=$('updated');u.textContent='';
@@ -226,5 +242,26 @@ document.addEventListener('click',function(ev){var c=ev.target.closest('[data-cl
 $('dlg-csv').addEventListener('click',function(ev){if(ev.target===this)this.close()});
 $('btn-recargar').addEventListener('click',function(){cargar().then(function(){if(loaded)toast('Datos recargados')})});
 
-cargar();
+
+/* ---- Autenticación individual ---- */
+$('login-form').addEventListener('submit',async function(ev){
+  ev.preventDefault();$('login-error').textContent='';
+  var email=$('login-email').value.trim(),password=$('login-password').value;
+  var result=await supabaseClient.auth.signInWithPassword({email:email,password:password});
+  if(result.error){$('login-error').textContent='No se pudo iniciar sesión. Verifica tu correo y contraseña.';return}
+  session=result.data.session;await cargar();toast('Sesión iniciada');
+});
+$('btn-login').addEventListener('click',function(){$('login-panel').hidden=false;$('login-email').focus()});
+$('btn-logout').addEventListener('click',async function(){
+  await supabaseClient.auth.signOut();session=null;currentUser=null;currentMember=null;isAdmin=false;
+  tasks=[];equipo=[];loaded=false;$('login-panel').hidden=false;$('btn-login').hidden=false;$('btn-logout').hidden=true;$('auth-user').hidden=true;
+  $('stats').textContent='';$('team').textContent='';$('board').textContent='';$('btn-csv').disabled=true;$('updated').textContent='Sesión cerrada.';
+  toast('Sesión cerrada');
+});
+supabaseClient.auth.onAuthStateChange(function(event,newSession){
+  session=newSession;
+  if(event==='SIGNED_IN'||event==='TOKEN_REFRESHED'){cargar()}
+  if(event==='SIGNED_OUT'){session=null}
+});
+supabaseClient.auth.getSession().then(function(r){session=r.data.session;if(session)cargar();else{$('login-panel').hidden=false;$('updated').textContent='Inicia sesión para consultar los datos.'}});
 })();
