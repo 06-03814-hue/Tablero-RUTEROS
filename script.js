@@ -68,43 +68,186 @@ function validar(data){
   });
   return {equipo:eq,tareas:ts,actualizado:typeof data.actualizado==='string'?data.actualizado:'',problemas:problemas};
 }
+
 async function cargar(){
-  var avisos=$('avisos');avisos.textContent='';
+  var avisos=$('avisos');
+  avisos.textContent='';
   $('updated').textContent='Cargando datos compartidos…';
   $('btn-csv').disabled=true;
+
   try{
-    if(!session){tasks=[];equipo=[];loaded=false;render();$('updated').textContent='Inicia sesión para consultar los datos.';return}
-    var memberRes=await supabaseClient.from('members').select('id,name,role,user_id').order('name');
+
+    /* ---- MODO PÚBLICO: visitante sin sesión ---- */
+    if(!session){
+
+      isAdmin=false;
+      currentUser=null;
+      currentMember=null;
+
+      $('btn-nueva-tarea').hidden=true;
+      $('btn-login').hidden=false;
+      $('btn-logout').hidden=true;
+      $('auth-user').hidden=true;
+
+      var memberRes=await supabaseClient
+        .from('ruteros_public_members')
+        .select('name')
+        .order('name');
+
+      if(memberRes.error)throw memberRes.error;
+
+      var taskRes=await supabaseClient
+        .from('ruteros_public_tasks')
+        .select('title,assignee_name,category,priority,status,progress,due_date')
+        .order('title');
+
+      if(taskRes.error)throw taskRes.error;
+
+      equipo=(memberRes.data||[]).map(function(m){
+        return {
+          nombre:m.name,
+          rol:'Integrante'
+        };
+      });
+
+      tasks=(taskRes.data||[]).map(function(t){
+        return {
+          id:'',
+          nombre:t.title,
+          descripcion:'',
+          categoria:t.category||'documentación',
+          responsable:t.assignee_name||'Sin asignar',
+          responsableId:null,
+          fecha:t.due_date||'',
+          estado:STATUS_TO_UI[t.status]||'pendiente',
+          prioridad:PRIORITY_TO_UI[t.priority]||'media',
+          porConfirmar:false,
+          progress:Number(t.progress)||0
+        };
+      });
+
+      loaded=true;
+      iniciarFiltros();
+
+      $('btn-csv').disabled=false;
+      $('login-panel').hidden=true;
+      $('updated').textContent=
+        'Consulta pública · '+tasks.length+' actividades';
+
+      render();
+      return;
+    }
+
+    /* ---- MODO AUTENTICADO: equipo y administrador ---- */
+
+    var memberRes=await supabaseClient
+      .from('members')
+      .select('id,name,role,user_id')
+      .order('name');
+
     if(memberRes.error)throw memberRes.error;
-    var roleRes=await supabaseClient.from('user_roles').select('role').eq('user_id',session.user.id).maybeSingle();
+
+    var roleRes=await supabaseClient
+      .from('user_roles')
+      .select('role')
+      .eq('user_id',session.user.id)
+      .maybeSingle();
+
     if(roleRes.error)throw roleRes.error;
+
     isAdmin=roleRes.data&&roleRes.data.role==='admin';
+
     $('btn-nueva-tarea').hidden=!isAdmin;
+
     currentUser=session.user;
-    currentMember=(memberRes.data||[]).find(function(m){return m.user_id===session.user.id})||null;
-    equipo=(memberRes.data||[]).map(function(m){return {id:m.id,nombre:m.name,rol:m.id=== (currentMember&&currentMember.id)?(isAdmin?'Administrador':'Colaborador'):'Integrante'}});
-    var taskRes=await supabaseClient.from('tasks').select('*').order('created_at',{ascending:true});
+
+    currentMember=(memberRes.data||[]).find(function(m){
+      return m.user_id===session.user.id;
+    })||null;
+
+    equipo=(memberRes.data||[]).map(function(m){
+      return {
+        id:m.id,
+        nombre:m.name,
+        rol:m.id===(currentMember&&currentMember.id)
+          ?(isAdmin?'Administrador':'Colaborador')
+          :'Integrante'
+      };
+    });
+
+    var taskRes=await supabaseClient
+      .from('tasks')
+      .select('*')
+      .order('created_at',{ascending:true});
+
     if(taskRes.error)throw taskRes.error;
-    var byId={};(memberRes.data||[]).forEach(function(m){byId[m.id]=m.name});
-    tasks=(taskRes.data||[]).map(function(t){return {
-      id:t.id,nombre:t.title,descripcion:t.description||'',categoria:t.category||'documentación',
-      responsable:byId[t.assignee_id]||'Sin asignar',responsableId:t.assignee_id,
-      fecha:t.due_date||'',estado:STATUS_TO_UI[t.status]||'pendiente',
-      prioridad:PRIORITY_TO_UI[t.priority]||'media',porConfirmar:false,progress:Number(t.progress)||0
-    }});
-    loaded=true;iniciarFiltros();$('btn-csv').disabled=false;
-    $('updated').textContent='Datos compartidos · '+tasks.length+' tareas · sesión: '+(currentMember?currentMember.name:session.user.email);
-    $('login-panel').hidden=true;$('btn-login').hidden=true;$('btn-logout').hidden=false;
-    $('auth-user').textContent=(currentMember?currentMember.name:session.user.email)+(isAdmin?' · Administrador':' · Colaborador');
+
+    var byId={};
+
+    (memberRes.data||[]).forEach(function(m){
+      byId[m.id]=m.name;
+    });
+
+    tasks=(taskRes.data||[]).map(function(t){
+      return {
+        id:t.id,
+        nombre:t.title,
+        descripcion:t.description||'',
+        categoria:t.category||'documentación',
+        responsable:byId[t.assignee_id]||'Sin asignar',
+        responsableId:t.assignee_id,
+        fecha:t.due_date||'',
+        estado:STATUS_TO_UI[t.status]||'pendiente',
+        prioridad:PRIORITY_TO_UI[t.priority]||'media',
+        porConfirmar:false,
+        progress:Number(t.progress)||0
+      };
+    });
+
+    loaded=true;
+    iniciarFiltros();
+
+    $('btn-csv').disabled=false;
+    $('login-panel').hidden=true;
+    $('btn-login').hidden=true;
+    $('btn-logout').hidden=false;
+
+    $('updated').textContent=
+      'Datos compartidos · '+tasks.length+
+      ' tareas · sesión: '+
+      (currentMember?currentMember.name:session.user.email);
+
+    $('auth-user').textContent=
+      (currentMember?currentMember.name:session.user.email)+
+      (isAdmin?' · Administrador':' · Colaborador');
+
     $('auth-user').hidden=false;
+
     render();
+
   }catch(e){
-    loaded=false;tasks=[];equipo=[];
+
+    loaded=false;
+    tasks=[];
+    equipo=[];
+
     mostrarError(e);
-    $('updated').textContent='No se pudieron cargar los datos compartidos.';
-    $('stats').textContent='';$('team').textContent='';$('board').textContent='';$('f-info').textContent='';
+
+    $('updated').textContent=
+      'No se pudieron cargar los datos compartidos.';
+
+    $('stats').textContent='';
+    $('team').textContent='';
+    $('board').textContent='';
+    $('f-info').textContent='';
+
+    if(!session){
+      $('login-panel').hidden=false;
+      $('btn-login').hidden=false;
+    }
   }
 }
+
 function pintarActualizacion(){
   var u=$('updated');u.textContent='';
   if(meta.actualizado){
@@ -704,17 +847,51 @@ $('login-form').addEventListener('submit',async function(ev){
   session=result.data.session;await cargar();toast('Sesión iniciada');
 });
 $('btn-login').addEventListener('click',function(){$('login-panel').hidden=false;$('login-email').focus()});
+
 $('btn-logout').addEventListener('click',async function(){
-  await supabaseClient.auth.signOut();session=null;currentUser=null;currentMember=null;isAdmin=false;
+
+  await supabaseClient.auth.signOut();
+
+  session=null;
+  currentUser=null;
+  currentMember=null;
+  isAdmin=false;
+
   $('btn-nueva-tarea').hidden=true;
-  tasks=[];equipo=[];loaded=false;$('login-panel').hidden=false;$('btn-login').hidden=false;$('btn-logout').hidden=true;$('auth-user').hidden=true;
-  $('stats').textContent='';$('team').textContent='';$('board').textContent='';$('btn-csv').disabled=true;$('updated').textContent='Sesión cerrada.';
-  toast('Sesión cerrada');
+  $('btn-login').hidden=false;
+  $('btn-logout').hidden=true;
+  $('auth-user').hidden=true;
+
+  $('login-panel').hidden=true;
+
+  tasks=[];
+  equipo=[];
+  loaded=false;
+
+  $('stats').textContent='';
+  $('team').textContent='';
+  $('board').textContent='';
+  $('f-info').textContent='';
+
+  await cargar();
+
+  toast('Sesión cerrada. Consulta pública disponible.');
+
 });
+
 supabaseClient.auth.onAuthStateChange(function(event,newSession){
   session=newSession;
   if(event==='SIGNED_IN'||event==='TOKEN_REFRESHED'){cargar()}
   if(event==='SIGNED_OUT'){session=null}
 });
-supabaseClient.auth.getSession().then(function(r){session=r.data.session;if(session)cargar();else{$('login-panel').hidden=false;$('updated').textContent='Inicia sesión para consultar los datos.'}});
+supabaseClient.auth.getSession().then(function(r){
+  if(r.error){
+    mostrarError(r.error);
+    return;
+  }
+
+  session=r.data.session;
+  cargar();
+});
+
 })();
