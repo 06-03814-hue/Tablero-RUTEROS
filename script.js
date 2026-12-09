@@ -13,8 +13,8 @@ var CATS=['programación','modelado 3D','ilustración','diseño','audio','docume
 var PRIS=['baja','media','alta'];
 var EST_IDS=ESTADOS.map(function(e){return e[0]});
 
-var tasks=[],equipo=[],meta={actualizado:'',lastModified:''},loaded=false;
-var filters={resp:'',cat:'',pri:'',est:''};
+var tasks = [], equipo = [], meta = { actualizado: '', lastModified: '' }, loaded = false;
+var filters = { resp: '', cat: '', pri: '', est: '' };
 
 /* ---- Utilidades ---- */
 function $(id){return document.getElementById(id)}
@@ -79,6 +79,7 @@ async function cargar(){
     var roleRes=await supabaseClient.from('user_roles').select('role').eq('user_id',session.user.id).maybeSingle();
     if(roleRes.error)throw roleRes.error;
     isAdmin=roleRes.data&&roleRes.data.role==='admin';
+    $('btn-nueva-tarea').hidden=!isAdmin;
     currentUser=session.user;
     currentMember=(memberRes.data||[]).find(function(m){return m.user_id===session.user.id})||null;
     equipo=(memberRes.data||[]).map(function(m){return {id:m.id,nombre:m.name,rol:m.id=== (currentMember&&currentMember.id)?(isAdmin?'Administrador':'Colaborador'):'Integrante'}});
@@ -133,6 +134,179 @@ function mostrarAviso(lista){
   $('avisos').appendChild(b);
 }
 
+
+/* ---- Administración de actividades ---- */
+
+/* Preparar los campos del formulario */
+function prepararFormularioNuevaTarea(){
+
+  var responsable=$('nt-responsable');
+  var categoria=$('nt-categoria');
+  var prioridad=$('nt-prioridad');
+
+  responsable.textContent='';
+  categoria.textContent='';
+  prioridad.textContent='';
+
+  var inicial=el('option',null,'Selecciona un integrante');
+  inicial.value='';
+  responsable.appendChild(inicial);
+
+  equipo.forEach(function(m){
+    var option=el('option',null,m.nombre);
+    option.value=m.id;
+    responsable.appendChild(option);
+  });
+
+  var catInicial=el('option',null,'Selecciona una categoría');
+  catInicial.value='';
+  categoria.appendChild(catInicial);
+
+  CATS.forEach(function(c){
+    var option=el('option',null,cap(c));
+    option.value=c;
+    categoria.appendChild(option);
+  });
+
+  var priInicial=el('option',null,'Selecciona una prioridad');
+  priInicial.value='';
+  prioridad.appendChild(priInicial);
+
+  PRIS.forEach(function(p){
+    var option=el('option',null,cap(p));
+    option.value=PRIORITY_TO_DB[p];
+    prioridad.appendChild(option);
+  });
+}
+
+/* Abrir formulario */
+$('btn-nueva-tarea').addEventListener('click',function(){
+
+  if(!isAdmin){
+    toast('Solo el administrador puede crear actividades.');
+    return;
+  }
+
+  $('form-nueva-tarea').reset();
+
+  prepararFormularioNuevaTarea();
+
+  $('dlg-nueva-tarea').showModal();
+});
+
+/* Crear actividad */
+$('form-nueva-tarea').addEventListener('submit',async function(ev){
+
+  ev.preventDefault();
+
+  if(!isAdmin || !session){
+    toast('No tienes permisos para crear actividades.');
+    return;
+  }
+
+  var titulo=$('nt-titulo').value.trim();
+  var descripcion=$('nt-descripcion').value.trim();
+  var responsable=$('nt-responsable').value;
+  var categoria=$('nt-categoria').value;
+  var prioridad=$('nt-prioridad').value;
+  var fecha=$('nt-fecha').value;
+
+  if(!titulo || !responsable || !categoria || !prioridad){
+    toast('Completa todos los campos obligatorios.');
+    return;
+  }
+
+  var boton=$('nt-guardar');
+  boton.disabled=true;
+  boton.textContent='Creando…';
+
+  try{
+
+    var result=await supabaseClient
+      .from('tasks')
+      .insert({
+        title:titulo,
+        description:descripcion,
+        assignee_id:responsable,
+        category:categoria,
+        priority:prioridad,
+        status:'pending',
+        progress:0,
+        due_date:fecha || null,
+        created_by:session.user.id
+      })
+      .select('id')
+      .single();
+
+    if(result.error){
+      throw result.error;
+    }
+
+    $('dlg-nueva-tarea').close();
+    $('form-nueva-tarea').reset();
+
+    toast('Actividad creada correctamente.');
+
+    await cargar();
+
+  }catch(error){
+
+    console.error('Error al crear actividad:',error);
+
+    toast('No se pudo crear la actividad. Verifica los datos y tus permisos.');
+
+  }finally{
+
+    boton.disabled=false;
+    boton.textContent='Crear actividad';
+
+  }
+
+});
+
+/* Eliminar actividad */
+async function eliminarTarea(t){
+
+  if(!isAdmin){
+    toast('Solo el administrador puede eliminar actividades.');
+    return;
+  }
+
+  var confirmar=window.confirm(
+    '¿Estás seguro de que deseas eliminar esta actividad?\n\n'+
+    t.nombre+
+    '\n\nSus comentarios asociados también serán eliminados. El historial de actividad se conservará.'
+  );
+
+  if(!confirmar)return;
+
+  try{
+
+    var result=await supabaseClient
+      .from('tasks')
+      .delete()
+      .eq('id',t.id)
+      .select('id')
+      .single();
+
+    if(result.error){
+      throw result.error;
+    }
+
+    toast('Actividad eliminada correctamente.');
+
+    await cargar();
+
+  }catch(error){
+
+    console.error('Error al eliminar actividad:',error);
+
+    toast('No se pudo eliminar la actividad. Verifica tus permisos o la conexión.');
+
+  }
+
+}
+
 /* ---- Selects y filtros ---- */
 function fill(sel,items,first,keep){
   var prev=sel.value;sel.textContent='';
@@ -183,21 +357,299 @@ function team(){
   });
 }
 
+
+/* ---- Edición de estado y progreso ---- */
+
+/* Comprueba si el usuario puede modificar una tarea */
+function puedeEditar(t){
+  return isAdmin || (
+    currentMember &&
+    t.responsableId === currentMember.id
+  );
+}
+
+/* Sincroniza automáticamente el estado y el progreso */
+function sincronizarEstadoProgreso(estado, progreso, origen){
+  progreso=Number(progreso);
+
+  if(!Number.isFinite(progreso)){
+    progreso=0;
+  }
+
+  progreso=Math.max(0,Math.min(100,Math.round(progreso)));
+
+  if(origen==='estado'){
+
+    if(estado==='pendiente'){
+      progreso=0;
+    }
+    else if(estado==='terminada'){
+      progreso=100;
+    }
+    else if(estado==='en-proceso'){
+      if(progreso===0)progreso=1;
+      if(progreso===100)progreso=99;
+    }
+
+  }else{
+
+    if(progreso===100){
+      estado='terminada';
+    }
+    else if(progreso===0 && estado!=='bloqueada'){
+      estado='pendiente';
+    }
+    else if(estado!=='bloqueada'){
+      estado='en-proceso';
+    }
+
+  }
+
+  return {
+    estado:estado,
+    progreso:progreso
+  };
+}
+
+/* Guarda los cambios en Supabase */
+async function guardarProgreso(t, nuevoEstado, nuevoProgreso, boton){
+
+  if(!puedeEditar(t)){
+    toast('No tienes permiso para modificar esta tarea.');
+    return;
+  }
+
+  /* Normaliza los valores antes de guardarlos */
+  var ajustado=sincronizarEstadoProgreso(
+    nuevoEstado,
+    nuevoProgreso,
+    'estado'
+  );
+
+  nuevoEstado=ajustado.estado;
+  nuevoProgreso=ajustado.progreso;
+
+  /* Validar estado */
+  if(EST_IDS.indexOf(nuevoEstado)<0){
+    toast('El estado seleccionado no es válido.');
+    return;
+  }
+
+  /* Validar progreso */
+  nuevoProgreso=Number(nuevoProgreso);
+
+  if(
+    !Number.isInteger(nuevoProgreso) ||
+    nuevoProgreso<0 ||
+    nuevoProgreso>100
+  ){
+    toast('El progreso debe estar entre 0 y 100.');
+    return;
+  }
+
+  /* Comprobar si existen cambios */
+  if(
+    t.estado===nuevoEstado &&
+    t.progress===nuevoProgreso
+  ){
+    toast('No hay cambios que guardar.');
+    return;
+  }
+
+  /* Desactivar botón mientras se guarda */
+  boton.disabled=true;
+
+  var textoOriginal=boton.textContent;
+  boton.textContent='Guardando…';
+
+  try{
+
+    var result=await supabaseClient
+      .from('tasks')
+      .update({
+        status:STATUS_TO_DB[nuevoEstado],
+        progress:nuevoProgreso
+      })
+      .eq('id',t.id)
+      .select('id')
+      .single();
+
+    if(result.error){
+      throw result.error;
+    }
+
+    toast('Tarea actualizada correctamente.');
+
+    /* Recargar información desde Supabase */
+    await cargar();
+
+  }catch(error){
+
+    console.error('Error al actualizar tarea:',error);
+
+    toast(
+      'No se pudieron guardar los cambios. Verifica tus permisos o la conexión.'
+    );
+
+    boton.disabled=false;
+    boton.textContent=textoOriginal;
+  }
+}
+
 /* ---- Tablero (solo lectura) ---- */
 var ICON='<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5 15 14H1L8 1.5Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M8 6v4M8 11.7v.1" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
 function cardEl(t){
   var late=isLate(t);
-  var c=el('article','card'+(late?' atrasada':''));c.dataset.id=t.id;
+  var c=el('article','card'+(late?' atrasada':''));
+  c.dataset.id=t.id;
+
   c.appendChild(el('h3',null,t.nombre));
-  if(t.descripcion)c.appendChild(el('p','desc',t.descripcion));
-  var tags=el('div','tags');tags.appendChild(el('span','tag cat',cap(t.categoria)));tags.appendChild(el('span','tag p-'+t.prioridad,'Prioridad '+t.prioridad));
-  if(t.porConfirmar)tags.appendChild(el('span','tag confirm','Estado por confirmar'));
+
+  if(t.descripcion){
+    c.appendChild(el('p','desc',t.descripcion));
+  }
+
+  var tags=el('div','tags');
+  tags.appendChild(el('span','tag cat',cap(t.categoria)));
+  tags.appendChild(el('span','tag p-'+t.prioridad,'Prioridad '+t.prioridad));
+
+  if(t.porConfirmar){
+    tags.appendChild(el('span','tag confirm','Estado por confirmar'));
+  }
+
   c.appendChild(tags);
+
   var meta=el('div','meta');
-  var r1=el('span');r1.appendChild(document.createTextNode('Responsable: '));r1.appendChild(el('b',null,t.responsable));meta.appendChild(r1);
-  var r2=el('span');r2.appendChild(document.createTextNode('Entrega: '));r2.appendChild(el('b',null,fmtDate(t.fecha)));meta.appendChild(r2);
+
+  var r1=el('span');
+  r1.appendChild(document.createTextNode('Responsable: '));
+  r1.appendChild(el('b',null,t.responsable));
+  meta.appendChild(r1);
+
+  var r2=el('span');
+  r2.appendChild(document.createTextNode('Entrega: '));
+  r2.appendChild(el('b',null,fmtDate(t.fecha)));
+  meta.appendChild(r2);
+
   c.appendChild(meta);
-  if(late){var w=el('div','late-badge');w.setAttribute('role','alert');w.innerHTML=ICON;w.appendChild(el('span',null,'Atrasada: '+daysLate(t)+(daysLate(t)===1?' día':' días')+' de retraso'));c.appendChild(w)}
+
+  if(late){
+    var w=el('div','late-badge');
+    w.setAttribute('role','alert');
+    w.innerHTML=ICON;
+    w.appendChild(el('span',null,
+      'Atrasada: '+daysLate(t)+
+      (daysLate(t)===1?' día':' días')+
+      ' de retraso'
+    ));
+    c.appendChild(w);
+  }
+
+  /* Progreso actual */
+  var progressBox=el('div','task-progress');
+  var progressHeader=el('div','progress-header');
+
+  progressHeader.appendChild(el('span',null,'Progreso'));
+  var progressHeaderValue=el('b',null,t.progress+'%');
+progressHeader.appendChild(progressHeaderValue);
+
+  var progressBar=el('div','bar');
+  var progressFill=el('i');
+  progressFill.style.width=t.progress+'%';
+  progressBar.appendChild(progressFill);
+
+  progressBox.appendChild(progressHeader);
+  progressBox.appendChild(progressBar);
+  c.appendChild(progressBox);
+
+  /* Controles de edición */
+  if(puedeEditar(t)){
+    var actions=el('div','card-actions');
+    var form=el('div','task-edit-form');
+
+    var statusLabel=el('label',null,'Estado de la tarea');
+    var statusSelect=el('select','edit-select');
+
+    ESTADOS.forEach(function(estado){
+      var option=el('option',null,estado[1]);
+      option.value=estado[0];
+      statusSelect.appendChild(option);
+    });
+
+    statusSelect.value=t.estado;
+    statusLabel.appendChild(statusSelect);
+
+    var progressLabel=el('label',null,'Actualizar progreso');
+    var progressInput=el('input','edit-range');
+    progressInput.type='range';
+    progressInput.min='0';
+    progressInput.max='100';
+    progressInput.step='1';
+    progressInput.value=String(t.progress);
+
+    var progressValue=el('span','edit-progress-value',t.progress+'%');
+
+    function actualizarVistaPrevia(origen){
+  var ajustado=sincronizarEstadoProgreso(
+    statusSelect.value,
+    progressInput.value,
+    origen
+  );
+
+
+  /* Botón de eliminación exclusivo del administrador */
+  if(isAdmin){
+
+    var deleteButton=el('button','btn delete-task','Eliminar');
+    deleteButton.type='button';
+
+    deleteButton.addEventListener('click',function(){
+      eliminarTarea(t);
+    });
+
+    c.appendChild(deleteButton);
+
+  }
+
+  statusSelect.value=ajustado.estado;
+  progressInput.value=String(ajustado.progreso);
+
+  progressValue.textContent=ajustado.progreso+'%';
+  progressHeaderValue.textContent=ajustado.progreso+'%';
+  progressFill.style.width=ajustado.progreso+'%';
+}
+
+statusSelect.addEventListener('change',function(){
+  actualizarVistaPrevia('estado');
+});
+
+progressInput.addEventListener('input',function(){
+  actualizarVistaPrevia('progreso');
+});
+
+    progressLabel.appendChild(progressInput);
+    progressLabel.appendChild(progressValue);
+
+    var saveButton=el('button','btn','Guardar cambios');
+    saveButton.type='button';
+
+    saveButton.addEventListener('click',function(){
+      guardarProgreso(
+        t,
+        statusSelect.value,
+        progressInput.value,
+        saveButton
+      );
+    });
+
+    form.appendChild(statusLabel);
+    form.appendChild(progressLabel);
+
+    actions.appendChild(form);
+    actions.appendChild(saveButton);
+    c.appendChild(actions);
+  }
+
   return c;
 }
 function board(){
@@ -254,6 +706,7 @@ $('login-form').addEventListener('submit',async function(ev){
 $('btn-login').addEventListener('click',function(){$('login-panel').hidden=false;$('login-email').focus()});
 $('btn-logout').addEventListener('click',async function(){
   await supabaseClient.auth.signOut();session=null;currentUser=null;currentMember=null;isAdmin=false;
+  $('btn-nueva-tarea').hidden=true;
   tasks=[];equipo=[];loaded=false;$('login-panel').hidden=false;$('btn-login').hidden=false;$('btn-logout').hidden=true;$('auth-user').hidden=true;
   $('stats').textContent='';$('team').textContent='';$('board').textContent='';$('btn-csv').disabled=true;$('updated').textContent='Sesión cerrada.';
   toast('Sesión cerrada');
